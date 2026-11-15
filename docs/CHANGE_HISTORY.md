@@ -14,6 +14,35 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## CR — #302 (iteration 1): Rippling benefits deductions, employer contributions, tax authority (2026-11-14)
+
+**What changed:** The Rippling parser now reads the **DEDUCTIONS** table that appears once benefits start.
+That table has four amount columns (current employee deduction, current company contribution, YTD
+employee, YTD company), a header split over several lines, and long names wrapped above an amounts-only
+line (`Dental` / `Deductions` / `$…$…$…$…`). Before, it read only the last two amounts, took each header
+fragment for a new section, and dropped the wrapped names. Now:
+- The **employee** share becomes a deduction line item. Rippling prints no pre/post-tax split, so the
+  bucket comes from the name. Medical / dental / vision / health / FSA / HSA / traditional 401(k)·403(b)·457
+  / dependent care / commuter → `pre_tax_deductions`. Roth / after-tax → `post_tax_deductions`. Anything
+  else (life, disability, …) → `other_deductions`.
+- The **employer** share becomes an `other_information` line item named `<name> (employer contribution)`,
+  the same as IBM's "Employer HSA Contribution". It never reduces net.
+- Rows that are zero for both current and YTD are skipped. A two-column (employee-only) table also works.
+- Tax rows get `authority`: Federal Income Tax, Social Security and Medicare → `Federal`; names with
+  "State" → `State`. Before, Rippling payslips added $0 to Year Summary federal tax.
+- Header dates accept unpadded month/day (`11/1/2026`). Before, the pay-period start of such a stub was
+  left empty.
+- Year Summary's federal-tax bucket (`authority ILIKE '%federal%'`) now leaves out Social Security, OASDI
+  and Medicare names. Those have their own columns and were counted twice wherever they also carry
+  authority `Federal` (IBM already did).
+
+**Why:** The first benefits stub filed every deduction under `other_information` with amounts glued into
+the names (`Health FSA$150.00$0.00`). Pre/post-tax balances were null and two rows had no name. The
+pre-tax default follows the stub itself: Social Security wages equal gross minus the employee deductions,
+so the FSA and medical/dental/vision premiums are Section 125 pre-tax.
+
+GitHub: https://github.com/mangatrai/grove/issues/302
+
 ## UX — #301 (step 7): "Primary deposit account" in Employer Setup (2026-10-30)
 
 **What changed:** Settings → Profile → Employer Setup renames "Salary deposit account (optional)" to

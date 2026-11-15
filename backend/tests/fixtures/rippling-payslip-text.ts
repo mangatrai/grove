@@ -23,6 +23,37 @@ export const BASE_TAXES = [
 export const BASE_SUMMARY = ["Gross Pay$5,000.00$10,000.00", "Deductions$0.00$0.00", "Taxes$1,282.50$2,565.00", "Net Pay$3,717.50$7,435.00"];
 export const BASE_DEPOSITS = ["Acct# ...111 Trace:", "000000000000001", "$3,217.50", "Acct# ...222 Trace:", "000000000000002", "$500.00"];
 
+/**
+ * DEDUCTIONS table as `pdf-parse` renders it: split 4-column header (current emp. / current co. / YTD emp. /
+ * YTD co.), amounts glued to the name, and long names wrapped onto their own lines above an amounts-only line.
+ * Employee total 200.00 → pair with DEDUCTIONS_SUMMARY.
+ */
+export const BASE_DEDUCTIONS = [
+  "DEDUCTIONSCURRENT EMP.",
+  "DEDUCTION",
+  "CURRENT CO.",
+  "CONTRIBUTION",
+  "YTD EMP.",
+  "DEDUCTION",
+  "YTD CO.",
+  "CONTRIBUTION",
+  "Health FSA$100.00$0.00$100.00$0.00",
+  "Life Deductions$0.00$1.00$0.00$1.00",
+  "Vision Deductions$2.00$10.00$2.00$10.00",
+  "Dental",
+  "Deductions",
+  "$8.00$40.00$8.00$40.00",
+  "Medical",
+  "Deductions",
+  "$90.00$600.00$90.00$600.00"
+];
+export const DEDUCTIONS_SUMMARY = [
+  "Gross Pay$5,000.00$10,000.00",
+  "Deductions$200.00$200.00",
+  "Taxes$1,282.50$2,565.00",
+  "Net Pay$3,517.50$7,235.00"
+];
+
 export function ripplingPayslipText(o: RipplingFixtureOpts = {}): string {
   return [
     "",

@@ -262,7 +262,11 @@ async function computePayslipData(householdId: string, year: number): Promise<Ye
     medicare_ytd: string;
   }>(
     `SELECT
-       SUM(CASE WHEN authority ILIKE '%federal%'                                     THEN amount_ytd ELSE 0 END) AS federal_tax_ytd,
+       -- SS / Medicare also carry authority 'Federal' (IBM, Rippling) — counted in their own columns below, not here
+       SUM(CASE WHEN authority ILIKE '%federal%'
+                 AND COALESCE(name, '') NOT ILIKE '%social security%'
+                 AND COALESCE(name, '') NOT ILIKE '%oasdi%'
+                 AND COALESCE(name, '') NOT ILIKE '%medicare%'                       THEN amount_ytd ELSE 0 END) AS federal_tax_ytd,
        SUM(CASE WHEN authority ILIKE '%state%'                                       THEN amount_ytd ELSE 0 END) AS state_tax_ytd,
        SUM(CASE WHEN name ILIKE '%social security%' OR name ILIKE '%oasdi%'          THEN amount_ytd ELSE 0 END) AS ss_ytd,
        SUM(CASE WHEN name ILIKE '%medicare%'                                         THEN amount_ytd ELSE 0 END) AS medicare_ytd
