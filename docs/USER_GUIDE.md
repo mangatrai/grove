@@ -951,7 +951,7 @@ Any result — quick ask or research — has a **Save as preference** button. It
 
 The Family page's **Run history** table shows the last 30 agent runs, newest first — both Quick Capture asks (Source: **Quick capture**) and the scheduled daily digest (Source: **Digest**) in one combined timeline. Click a row to expand its full summary; use the refresh icon to pull in a run submitted moments ago.
 
-The digest email itself (sent to both parents on the schedule set in Settings → Family) is organized into a handful of named sections — **Coverage & Nanny**, **Deadlines**, **Occasions**, **Research finds** — each shown only when it has something to report, rather than one flat list of bullets. The subject line follows a fixed pattern ("Today/This week in the &lt;household&gt; household — &lt;highlight&gt;") so digest emails are easy to scan and search in your inbox.
+The digest email itself (sent to both parents on the schedule set in Settings → Family, **only when the admin has turned on `PA_SCHEDULER_ENABLED`** — it is off by default, see ADMIN_GUIDE §4.13) is organized into a handful of named sections — **Coverage & Nanny**, **Deadlines**, **Occasions**, **Research finds** — each shown only when it has something to report, rather than one flat list of bullets. The subject line follows a fixed pattern ("Today/This week in the &lt;household&gt; household — &lt;highlight&gt;") so digest emails are easy to scan and search in your inbox.
 
 ## Staff Portal
 

@@ -7,6 +7,22 @@ import { sendDeadlineReminders } from "./deadline-reminder.service.js";
 import { pollHouseholdInboxForAllHouseholds } from "./email-ingest.service.js";
 
 export function startFamilyAgentScheduler(): void {
+  // Daily 8:07am — deadline reminder emails (30/7/1-day before due_date).
+  // Idempotent: each horizon is marked sent after the first successful email; subsequent runs skip it.
+  cron.schedule("7 8 * * *", () => {
+    log.info("deadline-reminders: daily scan triggered");
+    void sendDeadlineReminders();
+  }, { timezone: env.TZ });
+
+  // #305: the LLM-backed jobs (digests + inbox poll) only run when PA_SCHEDULER_ENABLED is set.
+  if (!env.PA_SCHEDULER_ENABLED) {
+    log.info("family-agent scheduler: LLM jobs disabled (PA_SCHEDULER_ENABLED=false)", {
+      timezone: env.TZ,
+      jobs: ["Daily 8:07am deadline reminders"],
+    });
+    return;
+  }
+
   // Sunday ~7pm — light weekly preview (always sends)
   // Note: "preview" helps households spot obvious conflicts heading into Monday.
   cron.schedule("0 19 * * 0", () => {
@@ -25,13 +41,6 @@ export function startFamilyAgentScheduler(): void {
   cron.schedule("32 6 * * 2-6", () => {
     log.info("family-agent: daily delta run triggered");
     void runFamilyAgentForAllHouseholds("daily_delta");
-  }, { timezone: env.TZ });
-
-  // Daily 8:07am — deadline reminder emails (30/7/1-day before due_date).
-  // Idempotent: each horizon is marked sent after the first successful email; subsequent runs skip it.
-  cron.schedule("7 8 * * *", () => {
-    log.info("deadline-reminders: daily scan triggered");
-    void sendDeadlineReminders();
   }, { timezone: env.TZ });
 
   // FIX #215/#250: daily 5:00am — poll the household inbox well ahead of every digest run

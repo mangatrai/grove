@@ -165,6 +165,12 @@ const envSchema = z.object({
    */
   PA_OCCASION_RESEARCH_ENABLED: optionalBoolEnv(false),
   /**
+   * #305: scheduled LLM jobs of the family agent — Sunday preview, Monday digest, Tue–Sat delta, and the
+   * daily household-inbox poll. Off by default to stop recurring LLM spend; deadline-reminder emails
+   * (no LLM) keep running. On-demand Quick Capture asks are unaffected.
+   */
+  PA_SCHEDULER_ENABLED: optionalBoolEnv(false),
+  /**
    * OpenAI embedding model for pgvector RAG (protest document store).
    * Changing this requires a new migration (different vector dims) and full re-embed of all chunks.
    * Defaults to text-embedding-3-small (1536 dims).

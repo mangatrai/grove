@@ -608,7 +608,7 @@ For Drive backup/restore (CR-106):
 
 ### 4.10 Background Schedulers
 
-Five background jobs start automatically when the server boots using `node-cron` with IANA timezone strings (no UTC offset math, DST-safe). The stock quote scheduler runs in **all modes** (dev, test, prod). The rest are skipped in `MODE=TEST` to avoid hitting paid/auth-gated external APIs during automated test runs.
+These background jobs start automatically when the server boots using `node-cron` with IANA timezone strings (no UTC offset math, DST-safe). The stock quote scheduler runs in **all modes** (dev, test, prod). The rest are skipped in `MODE=TEST` to avoid hitting paid/auth-gated external APIs during automated test runs.
 
 | Scheduler | Runs in | Trigger | What it does |
 |-----------|---------|---------|--------------|
@@ -617,6 +617,7 @@ Five background jobs start automatically when the server boots using `node-cron`
 | **Realty** (`realty-scheduler.service.ts`) | PROD only | 1st of month, 10 PM CT | Refreshes Redfin AVM valuations for properties not updated in 28 days. Uses stored `api_property_id` for 1-credit API calls. |
 | **Export cleanup** (`export-job.service.ts`) | All modes | Top of every hour | Deletes `.hfb` export files and marks `export_job` rows as `expired` for completed exports older than 48 hours. Also purges stale password reset tokens. |
 | **Import file purge** (`import-session.service.ts`) | PROD only | Nightly 2 AM CT | Deletes staged import files from disk for sessions older than 30 days. DB rows (import_session, import_file) are never deleted — audit trail is preserved. |
+| **Family agent** (`family-agent.scheduler.ts`) | Non-TEST modes | Daily 8:07 AM deadline reminders; when `PA_SCHEDULER_ENABLED=true` also Sun 7 PM preview, Mon 7:03 AM digest, Tue–Sat 6:32 AM delta, daily 5 AM inbox poll (`env.TZ`) | Deadline reminders send email only (no LLM). The digest runs and inbox poll call the LLM on every run, so they are **off by default** (#305). |
 
 No configuration is needed for the stock quote or export cleanup schedulers — they run unconditionally. If Yahoo Finance is unreachable at startup the stock chip is absent until the next 4:15 PM ET window or server restart.
 
@@ -649,6 +650,7 @@ Reuses the existing `SMTP_USER`/`SMTP_PASS` credentials (§8) as the IMAP login 
 |----------|---------|---------|
 | `PA_TASK_MAX_RUNS_PER_MONTH` | `60` | Per-household monthly ceiling on `runPATask` runs. See §10.6. |
 | `PA_TASK_MAX_RUNS_PER_DAY` | `20` | Per-household daily ceiling on `runPATask` runs (household's `env.TZ`). See §10.6. |
+| `PA_SCHEDULER_ENABLED` | `false` | Registers the family agent's LLM-backed cron jobs — Sunday preview, Monday digest, Tue–Sat delta digest, daily household-inbox poll (#305). Off by default to stop recurring LLM spend; deadline-reminder emails run either way, and on-demand Quick Capture asks are unaffected. With it off, no digest emails are sent and `PA_OCCASION_RESEARCH_ENABLED` never fires (it rides on the digest run). |
 | `PA_OCCASION_RESEARCH_ENABLED` | `false` | Auto-enqueue a background gift-research `runPATask` when a GIFT-IDEAS (21-day) occasion nudge fires (#223 Phase 2). Off by default — opt-in, since it silently spends the household's PA budget (§10.6) without a direct ask. See §10.7. |
 
 ---

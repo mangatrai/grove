@@ -14,6 +14,14 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## CR — #305: Scheduled family-agent LLM jobs off by default (2026-11-15)
+
+**What changed:** New env flag `PA_SCHEDULER_ENABLED` (default `false`). `startFamilyAgentScheduler()` always registers the 8:07am deadline-reminder job (email only, no LLM). It registers the Sunday preview, Monday digest, Tue–Sat delta and 5am household-inbox poll only when the flag is on. With it off, no digest emails go out and the gift-research bridge (`PA_OCCASION_RESEARCH_ENABLED`) never fires, since it runs inside the digest. On-demand Quick Capture asks (`POST /api/family/agent/task`) are unchanged.
+
+**Why:** The owner now uses an external assistant for the household briefing. The scheduled runs called the LLM daily and were only spending API credits. A flag (rather than deleting the code) keeps it one env var away from coming back.
+
+**GitHub:** https://github.com/mangatrai/grove/issues/305
+
 ## FIX — #304: Import workspace payslip employer binding lost (2026-11-14)
 
 **What changed:**
