@@ -2245,11 +2245,19 @@ Multipart form field: `files` (one or more files).
       "mime_type": "text/csv",
       "uploaded_at": "…",
       "financial_account_id": "uuid",
-      "parser_profile_id": "boa_checking_csv"
+      "parser_profile_id": "rippling_payslip_pdf",
+      "employer_id": null,
+      "owner_scope": "person",
+      "owner_person_profile_id": "uuid",
+      "employer_options": [ { "id": "uuid", "displayName": "Acme Corp", "parserProfileId": "rippling_payslip_pdf" } ],
+      "employer_required": true
     }
   ]
 }
 ```
+
+- `employer_options`: the employers that apply to this file, based on its **saved** owner. That is the owner profile's `employers_json` when `owner_person_profile_id` is set, else the signed-in user's employers. Same rule as the parser.
+- `employer_required`: `true` when the saved `parser_profile_id` is a payslip format and `employer_options` has more than one entry. Parse skips such a file (`missing_employer_for_payslip`) until `employer_id` is saved, so clients should gate on `employer_required && !employer_id`, never on unsaved UI state.
 
 ---
 
@@ -2343,13 +2351,24 @@ Binds an uploaded file to a **financial account** and **parser profile** before 
 ```json
 {
   "financialAccountId": "uuid",
-  "parserProfileId": "chase_card_csv"
+  "parserProfileId": "rippling_payslip_pdf",
+  "employerId": "uuid | null",
+  "ownerScope": "household | person",
+  "ownerPersonProfileId": "uuid | null"
 }
 ```
 
-Both fields required. Account must belong to the household.
+`financialAccountId` and `parserProfileId` are required. The account must belong to the household. Every call
+writes all binding columns, so a missing `employerId` saves `null`. When `employerId` is set, it must
+be one of the owner profile's employers (`ownerScope: "person"`) or any household employer otherwise. For a
+payslip format it must also be configured for that format.
 
-**Response 200:** `{ "file": { ... } }`
+**Response 200:** `{ "fileId": "uuid", "updated": true }`
+
+**Errors** (every rejection is logged server-side with `[Import binding] file binding rejected`):
+- **400** — `INVALID_ACCOUNT`, `INVALID_PROFILE`, `INVALID_EMPLOYER`, `EMPLOYER_PARSER_MISMATCH`, or invalid payload.
+- **403** — Member binding someone else's session or account.
+- **404** — Session, file or owner profile not found.
 
 ---
 

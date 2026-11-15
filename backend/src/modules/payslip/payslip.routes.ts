@@ -39,7 +39,9 @@ import type { PayslipLineItemSection } from "./payslip.types.js";
 /** 25 MB per payslip file — PDFs are small; caps memory usage per upload request. */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 }
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  // Browsers send UTF-8 filenames; busboy's latin1 default mangles e.g. the en-dash in Rippling stub names.
+  defParamCharset: "utf8"
 });
 
 const listQuerySchema = z.object({

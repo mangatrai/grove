@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 
 import { isPgUniqueViolation, qAll, qBegin, qExec, qGet } from "../../db/query.js";
 import { env } from "../../config/env.js";
+import { log } from "../../logger.js";
 
 import { isParserProfileId } from "../imports/profiles/profile-ids.js";
 import { createPasswordResetToken } from "../auth/auth.service.js";
@@ -15,6 +16,25 @@ import {
   type EmployerInput,
   type EmployerStub
 } from "./household.types.js";
+
+/**
+ * `person_profile.employers_json` → employers. Invalid JSON or a schema failure yields [] but is logged:
+ * a silently empty list surfaces downstream as "employer not found" / no employer dropdown.
+ */
+function parseEmployersJson(raw: string | null | undefined, context: Record<string, unknown>): EmployerStub[] {
+  if (!raw?.trim()) return [];
+  try {
+    const parsed = employersPayloadSchema.safeParse(JSON.parse(raw) as unknown);
+    if (parsed.success) return parsed.data;
+    log.warn("[household] employers_json failed schema validation; treating as no employers", {
+      ...context,
+      issues: parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`)
+    });
+  } catch (err) {
+    log.warn("[household] employers_json is not valid JSON; treating as no employers", { ...context, error: String(err) });
+  }
+  return [];
+}
 
 export async function getHouseholdMonthlySavingsTarget(householdId: string): Promise<number | null> {
   const row = await qGet<{ t: number | null }>(
@@ -92,17 +112,7 @@ export async function getHouseholdSettings(householdId: string, userId?: string)
         profileRow.salaryDepositFinancialAccountId == null
           ? null
           : String(profileRow.salaryDepositFinancialAccountId);
-      if (profileRow.employersJson?.trim()) {
-        try {
-          const parsed = JSON.parse(profileRow.employersJson) as unknown;
-          const arr = employersPayloadSchema.safeParse(parsed);
-          if (arr.success) {
-            employers = arr.data;
-          }
-        } catch {
-          employers = [];
-        }
-      }
+      employers = parseEmployersJson(profileRow.employersJson, { householdId, userId });
     }
   }
 
@@ -1097,22 +1107,15 @@ export async function findEmployerAcrossHousehold(
   householdId: string,
   employerId: string
 ): Promise<EmployerStub | null> {
-  const rows = await qAll<{ employersJson: string | null }>(
-    `SELECT employers_json AS "employersJson"
+  const rows = await qAll<{ id: string; employersJson: string | null }>(
+    `SELECT id, employers_json AS "employersJson"
      FROM person_profile
      WHERE household_id = ? AND employers_json IS NOT NULL`,
     householdId
   );
   for (const row of rows) {
-    if (!row.employersJson?.trim()) continue;
-    try {
-      const parsed = employersPayloadSchema.safeParse(JSON.parse(row.employersJson) as unknown);
-      if (!parsed.success) continue;
-      const emp = parsed.data.find((e) => e.id === employerId);
-      if (emp) return emp;
-    } catch {
-      /* skip malformed json */
-    }
+    const emp = parseEmployersJson(row.employersJson, { householdId, personProfileId: row.id }).find((e) => e.id === employerId);
+    if (emp) return emp;
   }
   return null;
 }
@@ -1134,11 +1137,5 @@ export async function getEmployersByPersonProfileId(
     personProfileId,
     householdId
   );
-  if (!row?.employersJson?.trim()) return [];
-  try {
-    const parsed = employersPayloadSchema.safeParse(JSON.parse(row.employersJson) as unknown);
-    return parsed.success ? parsed.data : [];
-  } catch {
-    return [];
-  }
+  return parseEmployersJson(row?.employersJson, { householdId, personProfileId });
 }

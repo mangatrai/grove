@@ -38,15 +38,20 @@ import { deleteImportSessionFile, type DeleteImportFileFailure } from "./import-
 import { isParserProfileId, PARSER_PROFILE_IDS } from "./profiles/profile-ids.js";
 import { suggestAccountForOfx } from "./ofx-account-match.service.js";
 import { getImportHistory, uploadAndImport } from "./import-upload.service.js";
+import { log } from "../../logger.js";
+import { listOwnerEmployers, PAYSLIP_PARSER_PROFILE_IDS } from "../payslip/payslip-employer-resolve.service.js";
 
 /** 50 MB per file, max 20 files per upload request. Prevents memory-based DoS. */
+/** `defParamCharset`: browsers send UTF-8 filenames; busboy's latin1 default mangles e.g. an en-dash. */
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024, files: 20 }
+  limits: { fileSize: 50 * 1024 * 1024, files: 20 },
+  defParamCharset: "utf8"
 });
 const uploadSingle = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, files: 1 }
+  limits: { fileSize: 25 * 1024 * 1024, files: 1 },
+  defParamCharset: "utf8"
 });
 
 const createSessionSchema = z.object({
@@ -537,28 +542,44 @@ importsRouter.delete("/institutions/custom/:id", async (req: AuthenticatedReques
 importsRouter.patch(
   "/sessions/:sessionId/files/:fileId",
   async (req: AuthenticatedRequest, res) => {
+    const { householdId, userId, role, personProfileId } = req.authUser!;
+    /** Every rejected binding is logged: a silently failed save left payslip files without an employer in prod. */
+    const reject = (status: number, body: Record<string, unknown>) => {
+      log.error("[Import binding] file binding rejected", {
+        status,
+        code: body.code ?? null,
+        message: body.message,
+        sessionId: req.params.sessionId,
+        fileId: req.params.fileId,
+        role,
+        parserProfileId: (req.body as { parserProfileId?: unknown } | undefined)?.parserProfileId ?? null,
+        employerSent: Boolean((req.body as { employerId?: unknown } | undefined)?.employerId),
+        ownerScope: (req.body as { ownerScope?: unknown } | undefined)?.ownerScope ?? null,
+        ownerPersonProfileId: (req.body as { ownerPersonProfileId?: unknown } | undefined)?.ownerPersonProfileId ?? null
+      });
+      res.status(status).json(body);
+    };
+
     const parsed = fileBindingSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      res.status(400).json({ message: "Invalid payload", issues: parsed.error.issues });
+      reject(400, { message: "Invalid payload", issues: parsed.error.issues });
       return;
     }
-
-    const { householdId, userId, role, personProfileId } = req.authUser!;
 
     if (role === "member") {
       // Must own the session.
       const session = await getSessionForHousehold(req.params.sessionId, householdId);
       if (!session) {
-        res.status(404).json({ message: "Import session not found" });
+        reject(404, { message: "Import session not found" });
         return;
       }
       if (session.created_by_user_id !== userId) {
-        res.status(403).json({ message: "You can only modify your own import sessions." });
+        reject(403, { message: "You can only modify your own import sessions." });
         return;
       }
       // Must bind to an account they own.
       if (!personProfileId) {
-        res.status(403).json({ message: "Your account is not linked to a household profile." });
+        reject(403, { message: "Your account is not linked to a household profile." });
         return;
       }
       const acct = await qGet<{ owner_person_profile_id: string | null }>(
@@ -567,11 +588,11 @@ importsRouter.patch(
         householdId
       );
       if (!acct) {
-        res.status(400).json({ message: "Financial account not found", code: "INVALID_ACCOUNT" });
+        reject(400, { message: "Financial account not found", code: "INVALID_ACCOUNT" });
         return;
       }
       if (acct.owner_person_profile_id !== personProfileId) {
-        res.status(403).json({ message: "You can only bind files to your own financial accounts." });
+        reject(403, { message: "You can only bind files to your own financial accounts." });
         return;
       }
     }
@@ -591,10 +612,7 @@ importsRouter.patch(
     );
 
     if (!result.ok) {
-      res.status(mapBindingFailureToStatus(result)).json({
-        message: result.message,
-        code: result.code
-      });
+      reject(mapBindingFailureToStatus(result), { message: result.message, code: result.code });
       return;
     }
 
@@ -661,7 +679,24 @@ importsRouter.get("/sessions/:sessionId", async (req: AuthenticatedRequest, res)
     return;
   }
 
-  const files = await listFilesForSession(session.id);
+  const rows = await listFilesForSession(session.id);
+  // Employer choices + requirement per file, from the persisted owner — the exact rule the parser enforces,
+  // so the UI asks for an employer exactly when parse would otherwise skip the file.
+  const employersByOwner = new Map<string, Awaited<ReturnType<typeof listOwnerEmployers>>>();
+  const files = [];
+  for (const f of rows) {
+    const ownerKey = f.owner_person_profile_id ?? "";
+    let employers = employersByOwner.get(ownerKey);
+    if (!employers) {
+      employers = await listOwnerEmployers(householdId, userId, f.owner_person_profile_id);
+      employersByOwner.set(ownerKey, employers);
+    }
+    files.push({
+      ...f,
+      employer_options: employers.map((e) => ({ id: e.id, displayName: e.displayName, parserProfileId: e.parserProfileId ?? null })),
+      employer_required: PAYSLIP_PARSER_PROFILE_IDS.has(f.parser_profile_id ?? "") && employers.length > 1
+    });
+  }
 
   res.status(200).json({
     session: {

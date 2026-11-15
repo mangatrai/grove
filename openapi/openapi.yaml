@@ -3116,6 +3116,10 @@ paths:
     get:
       tags: [imports]
       summary: Session detail — members restricted to own sessions (404 if not theirs)
+      description: >-
+        Each file carries `employer_options` (employers of the file's saved owner, the same rule the parser uses)
+        and `employer_required` (payslip format and more than one option). Parse skips a payslip file whose
+        `employer_required` is true until `employer_id` is saved.
       security: [{ bearerAuth: [] }]
   /imports/sessions/{sessionId}/status:
     patch:

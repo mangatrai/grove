@@ -239,6 +239,7 @@ For each file, a form appears:
 - **Financial Account** — pick the correct bank account (hierarchically grouped by institution).
 - **Parser Profile** — the app auto-detects the format (e.g., "Bank of America CSV", "OFX") but you can override manually if needed.
 - **Belongs to** — household or a specific member (for correct attribution).
+- **Employer** (payslips only) — shown when the payslip's owner has more than one employer, and lists *that person's* employers. The row says **Required** until your choice is saved, and **Run import** stays disabled until then. If a save fails, the dropdown goes back to what was saved and a message explains why, so pick again or fix the employer under Settings → Profile → Employer Setup.
 
 **Step 4: Parse**
 

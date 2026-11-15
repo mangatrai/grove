@@ -30,9 +30,8 @@ import type { ParserProfileId } from "./profiles/profile-ids.js";
 import {
   findEmployerAcrossHousehold,
   employerParserProfileId,
-  listHouseholdEmployers
+  listOwnerEmployers
 } from "../payslip/payslip-employer-resolve.service.js";
-import { getEmployersByPersonProfileId } from "../household/household.service.js";
 import { parsePayslipPdfByProfile } from "../payslip/payslip-parse.service.js";
 import { upsertImportBalanceSnapshotFromStatement } from "../reports/balance-sheet.service.js";
 import { findPayslipByHouseholdChecksum, insertPayslipSnapshot, sha256Hex } from "../payslip/payslip.service.js";
@@ -301,11 +300,17 @@ export async function parseSessionImportFiles(
         profileId === "deloitte_payslip_pdf" ||
         profileId === "rippling_payslip_pdf"
       ) {
-        const ownerEmployers = file.owner_person_profile_id
-          ? await getEmployersByPersonProfileId(householdId, file.owner_person_profile_id)
-          : await listHouseholdEmployers(householdId, userId);
+        const ownerEmployers = await listOwnerEmployers(householdId, userId, file.owner_person_profile_id);
         const employerRequired = ownerEmployers.length > 1 && !file.employer_id?.trim();
         if (employerRequired) {
+          log.warn("[Import parse] payslip skipped: employer required but not saved on the file", {
+            sessionId,
+            fileId: file.id,
+            profile: profileId,
+            ownerScope: file.owner_scope,
+            ownerPersonProfileId: file.owner_person_profile_id ?? null,
+            ownerEmployerCount: ownerEmployers.length
+          });
           await qExec(
             `UPDATE import_file
      SET status = ?, confidence_summary = ?

@@ -14,6 +14,29 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## FIX — #304: Import workspace payslip employer binding lost (2026-11-14)
+
+**What changed:**
+- `GET /imports/sessions/:id` returns per-file `employer_options` and `employer_required`. They come from the file's saved owner, using the parser's own rule: `listOwnerEmployers` in `payslip-employer-resolve.service.ts` is now shared by the parser, direct upload and this route.
+- The Import workspace (`ImportWorkspacePage.tsx`) uses that list for the Employer column and dropdown. It gates Run import on the *saved* `employer_id` only (`import/employerGate.ts`).
+- After a failed binding save, the page reloads so the dropdown shows what the server has. It then shows "Couldn't save this file's binding".
+- While a save is in flight, the row's Account / Employer / Belongs-to controls and Run import are locked, and the 2-minute reconcile poll skips its reload.
+- Choosing a payslip account whose owner has several employers no longer binds the first employer automatically. It saves a payslip format with no employer, and the row shows "Required".
+- Logging:
+  - `log.error` on every rejected binding PATCH (code, file, owner, whether an employer was sent).
+  - `log.warn` when parse skips a payslip for a missing employer.
+  - `log.warn` when a profile's `employers_json` fails the schema, instead of silently becoming `[]`.
+- Upload middleware uses `defParamCharset: "utf8"` (imports + payslips), so UTF-8 filenames like Rippling's en-dash names are stored intact.
+
+**Why:** In prod a Rippling stub reached parse with `employer_id` NULL after an employer was picked, and was skipped (409 `NO_SUPPORTED_FILES`). Every fix so far was a manual DB `UPDATE`. The trace found several independent ways the on-screen pick was never saved:
+- The UI used the signed-in user's employers, while the server validates against the file owner's.
+- Failed saves left the pick on screen.
+- Overlapping saves and the poll could revert a pick before it landed.
+
+Meanwhile the gate read the on-screen value, so Run import went ahead anyway, and nothing was logged. Now the UI shows only saved state, and a failed save is visible both to the user and in the logs.
+
+GitHub: https://github.com/mangatrai/grove/issues/304
+
 ## CR — #302 (iteration 1): Rippling benefits deductions, employer contributions, tax authority (2026-11-14)
 
 **What changed:** The Rippling parser now reads the **DEDUCTIONS** table that appears once benefits start.

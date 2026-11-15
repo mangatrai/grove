@@ -36,6 +36,7 @@ import {
   type IncomeInferenceContext
 } from "../import/inferParserProfile";
 import { friendlyParserLabel, DISABLED_PROFILES } from "../import/profileLabels";
+import { filesMissingEmployer } from "../import/employerGate";
 import { formatUsd } from "../utils/format";
 
 const PAYSLIP_PARSER_IDS = new Set([
@@ -70,6 +71,10 @@ type ImportFileRow = {
   employer_id: string | null;
   owner_scope: "household" | "person";
   owner_person_profile_id: string | null;
+  /** The saved owner's employers (server-resolved, same rule as the parser). */
+  employer_options?: Array<{ id: string; displayName: string; parserProfileId: string | null }>;
+  /** Payslip whose owner has 2+ employers — parse skips it until `employer_id` is saved. */
+  employer_required?: boolean;
 };
 
 type HouseholdEmployer = {
@@ -364,6 +369,9 @@ export function ImportWorkspacePage() {
   const [matcherPreviewLoading, setMatcherPreviewLoading] = useState(false);
   const [copySessionMsg, setCopySessionMsg] = useState<string | null>(null);
   const [removingFileId, setRemovingFileId] = useState<string | null>(null);
+  /** Files with a binding PATCH in flight: their row controls and Run import wait, and the reconcile poll skips `load()`. */
+  const [savingFileIds, setSavingFileIds] = useState<ReadonlySet<string>>(new Set());
+  const savingCountRef = useRef(0);
   const [importConfirmAction, setImportConfirmAction] = useState<ImportConfirmAction | null>(null);
   const [showPayslipHelp, setShowPayslipHelp] = useState(false);
   const [showSeparateSteps, setShowSeparateSteps] = useState(false);
@@ -625,6 +633,10 @@ export function ImportWorkspacePage() {
       if (!sessionId) {
         return;
       }
+      // An automatic tick must not reload drafts over a binding save that hasn't landed yet.
+      if (!force && savingCountRef.current > 0) {
+        return;
+      }
       setError(null);
       try {
         const q = force ? "?force=true" : "";
@@ -748,6 +760,8 @@ export function ImportWorkspacePage() {
         return;
       }
       setError(null);
+      savingCountRef.current += 1;
+      setSavingFileIds((prev) => new Set(prev).add(fileId));
       try {
         const body: Record<string, unknown> = {
           financialAccountId: accountId,
@@ -764,7 +778,21 @@ export function ImportWorkspacePage() {
         setMessage("Binding saved.");
         await load();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Save failed");
+        // Show what the server actually has — never leave an unsaved pick on screen (it used to unlock Run import).
+        // Reload first: `load()` clears the error banner, so the message is set after it.
+        try {
+          await load();
+        } catch {
+          /* load surfaces its own error */
+        }
+        setError(`Couldn’t save this file’s binding: ${err instanceof Error ? err.message : "save failed"}`);
+      } finally {
+        savingCountRef.current -= 1;
+        setSavingFileIds((prev) => {
+          const next = new Set(prev);
+          next.delete(fileId);
+          return next;
+        });
       }
     },
     [sessionId, load]
@@ -822,11 +850,15 @@ export function ImportWorkspacePage() {
         return;
       }
 
-      /** Payslip + multiple employers: inference is intentionally null — default first employer so binding persists and the employer control stays usable. */
+      /**
+       * Payslip + multiple employers (the account owner's list): inference is intentionally null. Persist the
+       * account with a payslip format but NO employer — the server then marks the file `employer_required`
+       * and Run import waits until the user's pick is saved (picking sets the matching format).
+       */
       const accountType = (account?.type ?? "").toLowerCase();
-      if (accountType === "payslip" && householdEmployers.length > 1) {
-        const emp0 = householdEmployers[0]!;
-        const defaultProfile = emp0.parserProfileId ?? "ibm_pay_contributions_pdf";
+      const ownerEmployers = account?.owner_employers?.length ? account.owner_employers : householdEmployers;
+      if (accountType === "payslip" && ownerEmployers.length > 1) {
+        const defaultProfile = ownerEmployers[0]!.parserProfileId ?? "ibm_pay_contributions_pdf";
         const nextOwnerScope = account?.owner_scope ?? drafts[fileId]?.ownerScope ?? "household";
         const nextOwnerPersonProfileId = account?.owner_person_profile_id ?? drafts[fileId]?.ownerPersonProfileId ?? "";
         setDrafts((d) => ({
@@ -834,7 +866,7 @@ export function ImportWorkspacePage() {
           [fileId]: {
             accountId,
             profileId: defaultProfile,
-            employerId: emp0.id,
+            employerId: "",
             ownerScope: nextOwnerScope,
             ownerPersonProfileId: nextOwnerPersonProfileId
           }
@@ -843,7 +875,7 @@ export function ImportWorkspacePage() {
           fileId,
           accountId,
           defaultProfile,
-          emp0.id,
+          null,
           nextOwnerScope,
           nextOwnerScope === "person" ? nextOwnerPersonProfileId : null
         );
@@ -874,8 +906,9 @@ export function ImportWorkspacePage() {
     async (fileId: string, profileId: string) => {
       const accountId = drafts[fileId]?.accountId ?? "";
       let employerId = drafts[fileId]?.employerId ?? "";
-      if (PAYSLIP_PARSER_IDS.has(profileId) && householdEmployers.length === 1) {
-        employerId = householdEmployers[0]!.id;
+      const employerOptions = files.find((ff) => ff.id === fileId)?.employer_options ?? [];
+      if (PAYSLIP_PARSER_IDS.has(profileId) && employerOptions.length === 1) {
+        employerId = employerOptions[0]!.id;
       }
       setDrafts((d) => ({
         ...d,
@@ -898,7 +931,7 @@ export function ImportWorkspacePage() {
         );
       }
     },
-    [drafts, persistBinding, householdEmployers]
+    [drafts, persistBinding, files]
   );
 
   const onEmployerChange = useCallback(
@@ -929,8 +962,12 @@ export function ImportWorkspacePage() {
         return;
       }
 
-      const emp = householdEmployers.find((e) => e.id === employerId);
+      const emp = (file?.employer_options ?? []).find((e) => e.id === employerId);
       const nextProfileId = emp?.parserProfileId ?? prev?.profileId ?? "";
+      if (!accountId || !nextProfileId) {
+        setError("Choose the account for this file first, then the employer.");
+        return;
+      }
       setDrafts((d) => ({
         ...d,
         [fileId]: {
@@ -939,11 +976,9 @@ export function ImportWorkspacePage() {
           profileId: nextProfileId || d[fileId]!.profileId
         }
       }));
-      if (accountId && nextProfileId) {
-        await persistBinding(fileId, accountId, nextProfileId, employerId, ownerScope, ownerPersonProfileId);
-      }
+      await persistBinding(fileId, accountId, nextProfileId, employerId, ownerScope, ownerPersonProfileId);
     },
-    [drafts, persistBinding, files, accounts, householdEmployers, incomeInference]
+    [drafts, persistBinding, files, accounts, incomeInference]
   );
 
   const openRemoveFileConfirm = useCallback(
@@ -1078,20 +1113,11 @@ export function ImportWorkspacePage() {
   }, [sessionSummary]);
 
   const allFilesBound = files.length > 0 && files.every((f) => f.financial_account_id && f.parser_profile_id);
-  const filesMissingEmployerSelection =
-    householdEmployers.length > 1
-      ? files
-          .filter((f) => {
-            const profileForRow = drafts[f.id]?.profileId || f.parser_profile_id || "";
-            if (!PAYSLIP_PARSER_IDS.has(profileForRow)) {
-              return false;
-            }
-            const selectedEmployerId = drafts[f.id]?.employerId || f.employer_id || "";
-            return selectedEmployerId.trim().length === 0;
-          })
-          .map((f) => f.file_name)
-      : [];
-  const allFilesReady = allFilesBound && filesMissingEmployerSelection.length === 0;
+  /** Persisted state only (see employerGate.ts) — never the on-screen draft. */
+  const filesMissingEmployerSelection = filesMissingEmployer(files);
+  const bindingSavesPending = savingFileIds.size > 0;
+  const allFilesReady = allFilesBound && filesMissingEmployerSelection.length === 0 && !bindingSavesPending;
+  const showEmployerColumn = files.some((f) => (f.employer_options?.length ?? 0) > 1);
 
   async function runParse() {
     if (!sessionId) {
@@ -1507,7 +1533,7 @@ export function ImportWorkspacePage() {
                 <Table.Tr>
                   <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>File</Table.Th>
                   <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>Account</Table.Th>
-                  {householdEmployers.length > 1 ? <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>Employer</Table.Th> : null}
+                  {showEmployerColumn ? <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>Employer</Table.Th> : null}
                   <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>Format</Table.Th>
                   <Table.Th fz={11} tt="uppercase" c="dimmed" fw={600} style={{ letterSpacing: "0.06em" }}>Belongs-to</Table.Th>
                 </Table.Tr>
@@ -1523,11 +1549,10 @@ export function ImportWorkspacePage() {
                   const savedProfile = f.parser_profile_id ?? drafts[f.id]?.profileId ?? "";
                   const profileForRow = drafts[f.id]?.profileId || f.parser_profile_id || "";
                   const isPayslipAccount = (acc?.type ?? "").toLowerCase() === "payslip";
-                  const accountEmps = (isPayslipAccount && acc?.owner_employers != null)
-                    ? acc.owner_employers
-                    : householdEmployers;
+                  const employerOptions = f.employer_options ?? [];
+                  const rowSaving = savingFileIds.has(f.id);
                   const showEmployerSelect =
-                    accountEmps.length > 1 &&
+                    employerOptions.length > 1 &&
                     (PAYSLIP_PARSER_IDS.has(profileForRow) || isPayslipAccount);
                   const disabledProfileReason = profileForRow ? DISABLED_PROFILES[profileForRow] : undefined;
                   const autoLine = disabledProfileReason ? (
@@ -1564,6 +1589,7 @@ export function ImportWorkspacePage() {
                         <HierarchicalSearchPicker
                           value={drafts[f.id]?.accountId ?? null}
                           onChange={(v) => void onAccountChange(f.id, v ?? "")}
+                          disabled={rowSaving}
                           groups={buildAccountGroups(accounts)}
                           placeholder="Choose account"
                           ariaLabel={`Account for ${f.file_name}`}
@@ -1766,16 +1792,19 @@ export function ImportWorkspacePage() {
                           </Paper>
                         ) : null}
                       </Table.Td>
-                      {householdEmployers.length > 1 ? (
+                      {showEmployerColumn ? (
                         <Table.Td style={{ minWidth: 160 }}>
                           {showEmployerSelect ? (
                             <Select
                               size="xs"
                               value={drafts[f.id]?.employerId ?? ""}
                               onChange={(v) => void onEmployerChange(f.id, v ?? "")}
+                              disabled={rowSaving}
+                              error={f.employer_required && !f.employer_id ? "Required" : undefined}
+                              aria-label={`Employer for ${f.file_name}`}
                               data={[
                                 { value: "", label: "— choose employer —" },
-                                ...householdEmployers.map((e) => ({ value: e.id, label: e.displayName }))
+                                ...employerOptions.map((e) => ({ value: e.id, label: e.displayName }))
                               ]}
                               placeholder="— choose employer —"
                             />
@@ -1815,6 +1844,7 @@ export function ImportWorkspacePage() {
                               : "household"
                           }
                           onChange={(v) => void onBelongsToChange(f.id, (v ?? "household") as BelongsToChoice)}
+                          disabled={rowSaving}
                           groups={buildBelongsToGroups(ownerProfiles)}
                           placeholder="Belongs-to"
                           ariaLabel={`Belongs-to for ${f.file_name}`}
@@ -1976,7 +2006,9 @@ export function ImportWorkspacePage() {
                 ? "Each file needs an account and format saved"
                 : filesMissingEmployerSelection.length > 0
                   ? "Choose employer for each payslip file"
-                  : undefined
+                  : bindingSavesPending
+                    ? "Saving file settings…"
+                    : undefined
             }
           >
             {pipelineBusy ? "Working…" : "Run import"}

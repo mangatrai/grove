@@ -3,6 +3,29 @@ export { findEmployerAcrossHousehold };
 import type { EmployerStub } from "../household/household.types.js";
 import { IBM_PAY_CONTRIBUTIONS_PDF_PROFILE_ID } from "./payslip.types.js";
 
+/** Import parser profiles that are payslips and therefore need an employer when the owner has several. */
+export const PAYSLIP_PARSER_PROFILE_IDS: ReadonlySet<string> = new Set([
+  "ibm_pay_contributions_pdf",
+  "deloitte_payslip_pdf",
+  "rippling_payslip_pdf",
+  "adp_payslip_pdf"
+]);
+
+/**
+ * Employers that apply to a payslip: the owner profile's list when the file has an owner, else the acting
+ * user's own list. Single rule shared by the import parser (employer-required check), the session GET
+ * (`employer_options` / `employer_required`) and direct payslip upload.
+ */
+export async function listOwnerEmployers(
+  householdId: string,
+  userId: string,
+  ownerPersonProfileId: string | null | undefined
+): Promise<EmployerStub[]> {
+  return ownerPersonProfileId
+    ? getEmployersByPersonProfileId(householdId, ownerPersonProfileId)
+    : listHouseholdEmployers(householdId, userId);
+}
+
 /** Employers are stored on the signed-in user’s `person_profile` (Epic 12.5). */
 export async function listHouseholdEmployers(householdId: string, userId: string): Promise<EmployerStub[]> {
   const settings = await getHouseholdSettings(householdId, userId);
@@ -62,9 +85,7 @@ export async function resolvePayslipUploadContext(
   | { ok: true; parserProfileId: string; employerId: string | null }
   | { ok: false; code: "EMPLOYER_REQUIRED" | "INVALID_EMPLOYER"; message: string }
 > {
-  const employers = ownerPersonProfileId
-    ? await getEmployersByPersonProfileId(householdId, ownerPersonProfileId)
-    : await listHouseholdEmployers(householdId, userId);
+  const employers = await listOwnerEmployers(householdId, userId, ownerPersonProfileId);
   const trimmed = employerIdRaw?.trim();
 
   if (employers.length === 0) {
