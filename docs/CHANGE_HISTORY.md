@@ -83,7 +83,7 @@ fragment for a new section, and dropped the wrapped names. Now:
   authority `Federal` (IBM already did).
 
 **Why:** The first benefits stub filed every deduction under `other_information` with amounts glued into
-the names (`Health FSA$150.00$0.00`). Pre/post-tax balances were null and two rows had no name. The
+the names (`Health FSA$100.00$0.00`). Pre/post-tax balances were null and two rows had no name. The
 pre-tax default follows the stub itself: Social Security wages equal gross minus the employee deductions,
 so the FSA and medical/dental/vision premiums are Section 125 pre-tax.
 
