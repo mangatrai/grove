@@ -14,6 +14,21 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## CR — #302 (iteration 2): Rippling commission earnings — verified, regression test only (2026-11-30)
+
+**What changed:** No parser change. A new test in `rippling-payslip-pdf.test.ts` covers the earnings layout
+of a second-half-of-month stub: a **Commission** row and a **Holiday Pay** row alongside Salary. Commission
+prints `-` for rate and `0.00` for hours (`Commission - 0.00 $… 0.00 $…`), not blank columns, so it still
+fits `parseEarningRow`'s last-5-tokens shape. A first-time row has YTD equal to current.
+
+**Why:** #302 expected commission to arrive with no rate/hours and fall into `unrecognizedLines`. The real
+stub disproved that: commission comes on the regular semi-monthly stub (not off-cycle), every line parses,
+and the earnings, taxes, deductions and deposits all reconcile. The test pins that layout so a later parser
+change can't silently drop commission. The remaining #302 iteration is the January 401(k) and employer match
+(FSA is already parsed since iteration 1).
+
+GitHub: https://github.com/mangatrai/grove/issues/302
+
 ## CR — #305: Scheduled family-agent LLM jobs off by default (2026-11-15)
 
 **What changed:** New env flag `PA_SCHEDULER_ENABLED` (default `false`). `startFamilyAgentScheduler()` always registers the 8:07am deadline-reminder job (email only, no LLM). It registers the Sunday preview, Monday digest, Tue–Sat delta and 5am household-inbox poll only when the flag is on. With it off, no digest emails go out and the gift-research bridge (`PA_OCCASION_RESEARCH_ENABLED`) never fires, since it runs inside the digest. On-demand Quick Capture asks (`POST /api/family/agent/task`) are unchanged.

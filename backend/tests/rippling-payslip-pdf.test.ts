@@ -148,6 +148,30 @@ describe("parseRipplingPayslipText — valid stubs", () => {
       ["Sign-on Bonus", null, null, 1000]
     ]);
   });
+
+  it("commission on a regular stub: `- 0.00` rate/hours placeholders, first-time rows where YTD = current", () => {
+    const r = parseRipplingPayslipText(
+      fixture({
+        earnings: [
+          "Commission - 0.00 $1,000.00 0.00 $1,000.00 ",
+          "Holiday Pay $50.00 16.00 $800.00 16.00 $800.00 ",
+          "Salary - 64.00 $3,200.00 144.00 $8,200.00 "
+        ]
+      })
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.summary.rawExtractJson).not.toHaveProperty("unrecognizedLines");
+    expect(r.summary).toMatchObject({ hoursOrDaysCurrent: "80", hoursOrDaysYtd: "160", grossPayCurrent: 5000, grossPayYtd: 10000 });
+    const earnings = r.lineItems.filter((l) => l.section === "earnings");
+    expect(earnings.map((e) => [e.name, e.rate, e.hoursOrDaysCurrent, e.amountCurrent, e.amountYtd])).toEqual([
+      ["Commission", null, 0, 1000, 1000],
+      ["Holiday Pay", 50, 16, 800, 800],
+      ["Salary", null, 64, 3200, 8200]
+    ]);
+    const earned = earnings.reduce((s, e) => s + (e.amountCurrent ?? 0), 0);
+    expect(earned).toBe(r.summary.grossPayCurrent);
+  });
 });
 
 describe("parseRipplingPayslipText — plain parsing keeps the data", () => {
