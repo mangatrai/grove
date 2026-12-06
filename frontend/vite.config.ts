@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import react from "@vitejs/plugin-react";
@@ -5,10 +6,17 @@ import { defineConfig } from "vite";
 
 const api = process.env.VITE_PROXY_API ?? "http://127.0.0.1:4000";
 
+/** App version baked in at build time — shown in the sidebar so a deploy is visibly live after reload. */
+const appVersion = (JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string })
+  .version;
+
 export default defineConfig({
   // Load root `.env` so `FRONTEND_PORT`, `VITE_*`, etc. match backend when using `npm run dev:frontend` from the monorepo.
   envDir: path.resolve(__dirname, ".."),
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion)
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src")

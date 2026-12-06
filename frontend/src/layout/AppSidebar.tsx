@@ -1,5 +1,5 @@
 import { Link, NavLink } from "react-router-dom";
-import { AppShell } from "@mantine/core";
+import { AppShell, Text } from "@mantine/core";
 import { GroveMark } from "../components/GroveMark";
 import { useCurrentUser } from "../UserContext";
 import {
@@ -203,6 +203,18 @@ export function AppSidebar({
             </div>
           ))}
         </nav>
+
+        {/* Build version — confirms which deploy is running (reload after a deploy to pick it up) */}
+        <Text
+          component="div"
+          ta="center"
+          fz={10}
+          py={4}
+          style={{ color: "rgba(207,216,210,0.45)", letterSpacing: "0.04em" }}
+          title={`Grove version ${__APP_VERSION__}`}
+        >
+          v{__APP_VERSION__}
+        </Text>
 
         {/* Bottom: collapse toggle */}
         <div className="app-sidebar__footer">

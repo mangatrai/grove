@@ -31,6 +31,8 @@ The app has a sidebar on the left (collapsible on mobile) with links to major se
 
 Click the account menu in the top-right corner to access **Settings**, change password, or sign out.
 
+The app version (e.g. `v6.37.0`) is shown in small text at the bottom of the sidebar, just above **Collapse**. After a deploy, reload the page. If the version changed, the new code is live.
+
 ### Household vs Individual Views
 
 Grove is built for a household of multiple members (a spouse, children, roommates, etc.). Each person can have:

@@ -14,6 +14,20 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## UX — #307: App version shown in the sidebar (2026-12-06)
+
+**What changed:** `frontend/vite.config.ts` reads the `version` from `frontend/package.json` at build time and
+injects it as `__APP_VERSION__` (Vite `define`; the type is declared in `src/vite-env.d.ts`). `AppSidebar.tsx`
+shows a small muted `v<version>` (Mantine `Text`) just above the Collapse footer. It appears in the expanded and
+collapsed sidebar and in the mobile drawer, where the footer itself is hidden.
+
+**Why:** The owner wanted to see at a glance whether a Koyeb deploy is live. In prod the backend serves
+`frontend/dist` from the same build, so the baked-in version is the deployed build's version. An open tab shows
+the version it loaded until it's reloaded. No API change, and no `/health` version field: that would expose the
+version without auth and add nothing the bundle doesn't already show.
+
+GitHub: https://github.com/mangatrai/grove/issues/307
+
 ## FIX — #306: Wealthfront PDF parser dropped all deposits (Initiator column) (2026-12-06)
 
 **What changed:** `wealthfront-investment-pdf.ts` now detects table headers by their columns, not by an exact
