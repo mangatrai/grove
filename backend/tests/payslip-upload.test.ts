@@ -76,7 +76,7 @@ function mockLlmExtract(): PayslipLlmExtract {
           description: null,
           dates: { start_date: "2026-01-01", end_date: "2026-01-15", raw: null },
           hours_or_days: { current: 80, ytd: 160 },
-          rate: 9588.75,
+          rate: 5000,
           amount_current: 5000,
           amount_ytd: 10000,
           raw_section: "EARNINGS"
@@ -277,15 +277,15 @@ describe("POST /payslips/manual", () => {
       .set("authorization", `Bearer ${token}`)
       .send({
         payDate: "2026-04-15",
-        netPayCurrent: 4350.17,
-        grossPayCurrent: 9588.75,
+        netPayCurrent: 3700,
+        grossPayCurrent: 8000,
         parserProfileId: "ibm_pay_contributions_pdf",
         hoursOrDaysCurrent: "80",
         hoursOrDaysYtd: "336",
         taxableEarningsCurrent: 8000,
         taxableEarningsYtd: 32000,
-        otherInformationCurrent: 85.91,
-        otherInformationYtd: 2511.34
+        otherInformationCurrent: 100,
+        otherInformationYtd: 2500
       });
 
     expect(res.status).toBe(201);
@@ -294,8 +294,8 @@ describe("POST /payslips/manual", () => {
     expect(snap.hoursOrDaysYtd).toBe("336");
     expect(snap.taxableEarningsCurrent).toBe(8000);
     expect(snap.taxableEarningsYtd).toBe(32000);
-    expect(snap.otherInformationCurrent).toBe(85.91);
-    expect(snap.otherInformationYtd).toBe(2511.34);
+    expect(snap.otherInformationCurrent).toBe(100);
+    expect(snap.otherInformationYtd).toBe(2500);
   });
 
   it("rejects payload with no pay date and no gross/net", async () => {

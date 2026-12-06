@@ -580,8 +580,8 @@ describe("payslip-canonical-map", () => {
           payment_type: null,
           bank_name: null,
           bank_location: null,
-          account_or_check_number_masked: "*****3560",
-          amount: 4350.17,
+          account_or_check_number_masked: "*****0000",
+          amount: 3700,
           currency: "USD",
           pay_date: "2026-02-27"
         }
@@ -706,9 +706,9 @@ describe("payslip-canonical-map", () => {
       description: null,
       dates: { start_date: "2026-02-16", end_date: "2026-02-28", raw: "02/16-02/28" },
       hours_or_days: { current: 80, ytd: 336 },
-      rate: 9588.75,
-      amount_current: 9588.75,
-      amount_ytd: 38355,
+      rate: 8000,
+      amount_current: 8000,
+      amount_ytd: 32000,
       raw_section: "EARNINGS"
     };
     const taxRow = {
@@ -718,8 +718,8 @@ describe("payslip-canonical-map", () => {
       dates: { start_date: null, end_date: null, raw: null },
       hours_or_days: { current: null, ytd: null },
       rate: null,
-      amount_current: 2488.96,
-      amount_ytd: 11708.63,
+      amount_current: 2000,
+      amount_ytd: 9000,
       raw_section: "TAX DEDUCTION(S)"
     };
     const preTaxRow1 = {
@@ -729,8 +729,8 @@ describe("payslip-canonical-map", () => {
       dates: { start_date: null, end_date: null, raw: null },
       hours_or_days: { current: null, ytd: null },
       rate: null,
-      amount_current: 479.44,
-      amount_ytd: 2684.85,
+      amount_current: 400,
+      amount_ytd: 2400,
       raw_section: "PRE-TAX DEDUCTION(S)"
     };
     const preTaxRow2 = {
@@ -740,8 +740,8 @@ describe("payslip-canonical-map", () => {
       dates: { start_date: null, end_date: null, raw: null },
       hours_or_days: { current: null, ytd: null },
       rate: null,
-      amount_current: 297.92,
-      amount_ytd: 1191.68,
+      amount_current: 300,
+      amount_ytd: 1200,
       raw_section: "PRE-TAX DEDUCTION(S)"
     };
     const ex = minimalExtract({
@@ -760,7 +760,7 @@ describe("payslip-canonical-map", () => {
     expect(earningItem).toBeDefined();
     expect(earningItem!.sortOrder).toBe(0);
     expect(earningItem!.name).toBe("Regular Salary");
-    expect(earningItem!.amountCurrent).toBe(9588.75);
+    expect(earningItem!.amountCurrent).toBe(8000);
     expect(earningItem!.hoursOrDaysCurrent).toBe(80);
     expect(earningItem!.rawSection).toBe("EARNINGS");
 
@@ -773,7 +773,7 @@ describe("payslip-canonical-map", () => {
 
     const taxItem = lineItems.find((l) => l.section === "tax_deductions");
     expect(taxItem!.name).toBe("Federal Withholding");
-    expect(taxItem!.amountYtd).toBe(11708.63);
+    expect(taxItem!.amountYtd).toBe(9000);
   });
 
   it("flattenLineItems stores other_deductions with section=other_deductions (merged in UI, not DB)", () => {

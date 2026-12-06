@@ -21,9 +21,9 @@ const DISCOVER_CSV = `Trans. Date,Post Date,Description,Amount,Category
 // Wealthfront CSV fixture
 // ---------------------------------------------------------------------------
 const WEALTHFRONT_CSV = `Transaction date,Description,Type,Amount
-4/2/2026,Bank of America (Account ****3560),Deposit,200.00
-3/27/2026,"BANK OF AMERICA, N.A. (Account ****3560)",Withdrawal,-10000.00
-3/1/2026,March interest,Interest payment,446.86
+4/2/2026,Acme Bank (Account ****0000),Deposit,200.00
+3/27/2026,"ACME BANK, N.A. (Account ****0000)",Withdrawal,-10000.00
+3/1/2026,March interest,Interest payment,400.00
 `;
 
 // ---------------------------------------------------------------------------
@@ -102,7 +102,7 @@ describe("Wealthfront investment CSV parser", () => {
 
   it("maps description correctly", () => {
     const rows = parseWealthfrontInvestmentCsv(buf);
-    expect(rows[0]!.description).toBe("Bank of America (Account ****3560)");
+    expect(rows[0]!.description).toBe("Acme Bank (Account ****0000)");
     expect(rows[2]!.description).toBe("March interest");
   });
 

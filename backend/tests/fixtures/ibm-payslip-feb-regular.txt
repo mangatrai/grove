@@ -7,21 +7,21 @@ Hours/Days Worked
 80.00
 336.00
 Gross Pay
-9,588.75
-48,313.79
-966.76
-8,482.42
-Post Tax Deductions 15,225.21 3,175.40
-Employee Taxes 6,405.95
-Pre Tax Deductions 1,096.42 18,200.21
-18,200.21
-4,350.17
+8,000.00
+40,000.00
+800.00
+7,000.00
+Post Tax Deductions 12,500.00 2,500.00
+Employee Taxes 5,500.00
+Pre Tax Deductions 1,000.00 15,000.00
+15,000.00
+3,700.00
 Net Pay
-Total Employee Taxes 3,175.40 15,225.21
-Total Post Tax Deductions 966.76 8,482.42
-Total Pre Tax Deductions 1,096.42 18,200.21
-Total Earnings 9,588.75 48,313.79
+Total Employee Taxes 2,500.00 12,500.00
+Total Post Tax Deductions 800.00 7,000.00
+Total Pre Tax Deductions 1,000.00 15,000.00
+Total Earnings 8,000.00 40,000.00
 Payment Information
-*****3560
+*****0000
 02/27/2026
-4,350.17 USD
+3,700.00 USD

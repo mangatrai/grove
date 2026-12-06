@@ -86,7 +86,7 @@ export function parseMarcusOnlineSavingsFromText(
   // so an ACH deposit whose description wraps produces:
   //   "03/23/2026 ACH Deposit Internet transfer from BANK OF AMERICA, N.A. DDA"  ← no amounts
   //   "$3,000.00 $3,476.38"                                                       ← amounts only
-  //   "account ****************3560"                                               ← extra desc
+  //   "account ****************0000"                                               ← extra desc
   // We save the date line, then join it with the first continuation line that
   // carries ≥2 amounts to produce the combined line parseMarcusActivityLine expects.
   let pendingLine: string | null = null;
@@ -144,7 +144,7 @@ export function parseMarcusOnlineSavingsFromText(
         if (row) out.push(row);
         pendingLine = null;
       } else if (amountCount === 0) {
-        // Extra description text (e.g., "account ****************3560") —
+        // Extra description text (e.g., "account ****************0000") —
         // append to the description portion and keep waiting for amounts.
         pendingLine = `${pendingLine} ${line.trim()}`;
       }
