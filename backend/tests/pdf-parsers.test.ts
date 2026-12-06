@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseBoaEStatementFromText } from "../src/modules/imports/profiles/boa-estatement-pdf.js";
 import { parseMarcusOnlineSavingsFromText } from "../src/modules/imports/profiles/marcus-online-savings-pdf.js";
 import { parseWealthfrontFromText } from "../src/modules/imports/profiles/wealthfront-investment-pdf.js";
+import { reconcileAgainstStatementBalances } from "../src/modules/imports/session-summary.service.js";
 import {
   parseCurrentYtdPair,
   parseIbmPayslipFromText,
@@ -432,6 +433,120 @@ $803.16
 Balance and Interest Rate Details
 `;
 
+// Fictional statement mirroring the pdf-parse layout introduced late 2026: the deposits table gained an Initiator
+// column ("--" when none), the transfers table continues across a page break, and Miscellaneous Credits follows the
+// daily balance table. 10,000.00 + 4,100 − 5,000 + 250 + 50 = 9,400.00.
+const WEALTHFRONT_INITIATOR_TEXT = `Monthly Statement for June 1 - 30, 2026Real Estate Savings Account
+I. HoldingsII. Account Activity
+June 1, 2026
+Starting Balance
+$10,000.00
+June 30, 2026
+Ending Balance
+$9,400.00
+
+II. Account Activity Deposits/Credits to Wealthfront Brokerage Withdrawals/Debits from Wealthfront Brokerage Transfer between Wealthfront and Program Banks
+4
+
+Date
+Method
+Status
+Initiator
+Amount
+6/2/2026
+ACH
+Received
+--
+$100.00
+6/15/2026
+ACH Direct Deposit
+Received
+PEO  ACME CORP
+$1,000.00
+6/18/2026
+ACH
+Received
+--
+$2,000.00
+6/30/2026
+ACH Direct Deposit
+Received
+PEO  ACME CORP
+$1,000.00
+Total
+$4,100.00
+Date
+Method
+Status
+Amount
+6/10/2026
+RTP/FedNow
+3
+Disbursed
+-$5,000.00
+Total
+-$5,000.00
+Date
+Method
+Amount
+6/2/2026
+Transfer to Program Banks
+-$100.00
+Test User  |  Real Estate Savings Account  |  June 1 - 30, 2026
+Page 3 of 9
+
+INTEREST
+5
+
+Date
+Method
+Amount
+6/10/2026
+Transfer from Program Banks
+$5,000.00
+6/15/2026
+Transfer to Program Banks
+-$1,000.00
+Total
+$3,900.00
+Date
+Interest Period
+Amount
+6/1/2026
+May 2026
+$250.00
+Total
+$250.00
+Balance and Interest Rate Details
+Date
+Amount
+APR
+APY
+5/1/2026
+$9,000.00
+3.00%
+3.05%
+Test User  |  Real Estate Savings Account  |  June 1 - 30, 2026
+Page 6 of 9
+
+Miscellaneous Credits
+6
+
+Date
+Description
+Amount
+6/20/2026
+Referral bonus
+$50.00
+Total
+$50.00
+6. This Miscellaneous Credits section relates to cash credits applied to your account by Wealthfront.
+Test User  |  Real Estate Savings Account  |  June 1 - 30, 2026
+Page 7 of 9
+
+Disclosures Cash Account is offered by Wealthfront Brokerage LLC.
+`;
+
 describe("Wealthfront Cash Account PDF parser", () => {
   describe("February 2026 statement", () => {
     const { rows, statementBalances } = parseWealthfrontFromText(WEALTHFRONT_FEB_TEXT);
@@ -477,6 +592,11 @@ describe("Wealthfront Cash Account PDF parser", () => {
       expect(statementBalances!.ending).toBe(210746.55);
       expect(statementBalances!.asOfEnd).toBe("2026-02-28");
     });
+    it("reconciles starting + rows to ending balance", () => {
+      const { diagnostics } = parseWealthfrontFromText(WEALTHFRONT_FEB_TEXT);
+      expect(diagnostics.reconciliation.status).toBe("ok");
+      expect(diagnostics.unrecognizedHeaders).toEqual([]);
+    });
   });
 
   describe("March 2026 statement (RTP/FedNow + footnote mid-row)", () => {
@@ -503,5 +623,109 @@ describe("Wealthfront Cash Account PDF parser", () => {
       expect(statementBalances!.ending).toBe(151949.71);
       expect(statementBalances!.asOfEnd).toBe("2026-03-31");
     });
+
+    it("reconciles starting + rows to ending balance", () => {
+      const { diagnostics } = parseWealthfrontFromText(WEALTHFRONT_MAR_TEXT);
+      expect(diagnostics.reconciliation.status).toBe("ok");
+    });
+  });
+
+  describe("Initiator column layout (deposits table: Date/Method/Status/Initiator/Amount)", () => {
+    const { rows, diagnostics } = parseWealthfrontFromText(WEALTHFRONT_INITIATOR_TEXT);
+
+    it("parses all deposits, the withdrawal, interest and the misc credit (transfers skipped)", () => {
+      expect(rows.map((r) => [r.txn_date, r.amount])).toEqual([
+        ["2026-06-02", 100],
+        ["2026-06-15", 1000],
+        ["2026-06-18", 2000],
+        ["2026-06-30", 1000],
+        ["2026-06-10", -5000],
+        ["2026-06-01", 250],
+        ["2026-06-20", 50]
+      ]);
+    });
+
+    it("keeps Initiator out of the method and appends it only when present", () => {
+      const descs = rows.map((r) => r.description);
+      expect(descs[0]).toBe("ACH Deposit");
+      expect(descs[1]).toBe("ACH Direct Deposit - PEO ACME CORP");
+      expect(descs[2]).toBe("ACH Deposit");
+      expect(descs[4]).toBe("RTP/FedNow Withdrawal");
+      expect(descs[5]).toBe("Interest - May 2026");
+      expect(descs[6]).toBe("Wealthfront Credit - Referral bonus");
+      expect(rows[1]!.source_row.initiator).toBe("PEO ACME CORP");
+      expect(rows[1]!.source_row.status).toBe("Received");
+    });
+
+    it("ignores page furniture between a continued transfers table", () => {
+      expect(rows.some((r) => /program bank|page|\|/i.test(r.description))).toBe(false);
+    });
+
+    it("classifies every header and reconciles to the ending balance", () => {
+      expect(diagnostics.sections.map((s) => s.kind)).toEqual([
+        "activity",
+        "activity",
+        "transfers_skip",
+        "transfers_skip",
+        "interest",
+        "misc_credits"
+      ]);
+      expect(diagnostics.unrecognizedHeaders).toEqual([]);
+      expect(diagnostics.reconciliation).toEqual({
+        status: "ok",
+        beginning: 10000,
+        ending: 9400,
+        netActivity: -600,
+        expectedEnding: 9400,
+        variance: 0
+      });
+    });
+  });
+
+  describe("unrecognized table header", () => {
+    const text = WEALTHFRONT_INITIATOR_TEXT.replace(
+      "Date\nMethod\nStatus\nInitiator\nAmount",
+      "Date\nMethod\nState\nInitiator\nAmount"
+    );
+    const { rows, diagnostics } = parseWealthfrontFromText(text);
+
+    it("drops rows under the unknown header but reports them and flags the reconciliation mismatch", () => {
+      expect(rows.filter((r) => r.description.includes("Deposit"))).toHaveLength(0);
+      expect(diagnostics.unrecognizedHeaders).toEqual([["Method", "State", "Initiator"]]);
+      expect(diagnostics.rowsInUnrecognizedSections).toBe(4);
+      expect(diagnostics.reconciliation.status).toBe("mismatch");
+      expect(diagnostics.reconciliation.variance).toBe(4100);
+    });
+  });
+
+  describe("statement without balances", () => {
+    it("reports insufficient_data instead of a reconciliation verdict", () => {
+      const text = WEALTHFRONT_INITIATOR_TEXT.replace(/June 1, 2026\nStarting Balance\n\$10,000\.00\n/, "");
+      const { diagnostics } = parseWealthfrontFromText(text);
+      expect(diagnostics.reconciliation.status).toBe("insufficient_data");
+      expect(diagnostics.reconciliation.variance).toBeNull();
+    });
+  });
+});
+
+describe("reconcileAgainstStatementBalances (import session summary fallback)", () => {
+  const summary = (profile: string, beginning: number | null, ending: number | null) =>
+    JSON.stringify({ stage: "parsed", profile, statementBalances: { beginning, ending } });
+
+  it("passes when rows net starting → ending for an opted-in profile", () => {
+    const r = reconcileAgainstStatementBalances(summary("wealthfront_investment_pdf", 10000, 9400), -600);
+    expect(r).toMatchObject({ available: true, status: "ok", variance: 0, expectedClosingBalance: 9400 });
+  });
+
+  it("flags a mismatch when a table was dropped", () => {
+    const r = reconcileAgainstStatementBalances(summary("wealthfront_investment_pdf", 10000, 9400), -4700);
+    expect(r).toMatchObject({ available: true, status: "mismatch", variance: 4100 });
+  });
+
+  it("returns null for profiles that are not opted in, missing balances, or bad JSON", () => {
+    expect(reconcileAgainstStatementBalances(summary("boa_estatement_pdf", 10000, 9400), -600)).toBeNull();
+    expect(reconcileAgainstStatementBalances(summary("wealthfront_investment_pdf", null, 9400), -600)).toBeNull();
+    expect(reconcileAgainstStatementBalances("{not json", -600)).toBeNull();
+    expect(reconcileAgainstStatementBalances(null, -600)).toBeNull();
   });
 });

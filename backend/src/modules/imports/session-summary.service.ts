@@ -28,7 +28,10 @@ export interface ImportSessionFileSummary {
     parser?: Record<string, unknown>;
     canonicalize?: Record<string, unknown>;
   };
-  /** Statement-balance check when parser rows include running balance (warn-only diagnostics). */
+  /**
+   * Statement-balance check (warn-only diagnostics): from the rows' running balance, or — for profiles without one
+   * (e.g. Wealthfront PDF) — from the statement's starting/ending balance.
+   */
   reconciliation: {
     available: boolean;
     status: "ok" | "mismatch" | "insufficient_data";
@@ -95,7 +98,63 @@ function roundMoney(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-async function reconciliationForFile(fileId: string): Promise<ImportSessionFileSummary["reconciliation"]> {
+/**
+ * Profiles with no running-balance column whose parsed rows must net the statement's Starting → Ending balance
+ * exactly (program-bank sweeps are excluded by the parser, so nothing legitimately sits outside the rows).
+ */
+const STATEMENT_BALANCE_RECON_PROFILES = new Set<string>(["wealthfront_investment_pdf"]);
+
+/**
+ * Fallback reconciliation from `confidence_summary.statementBalances` (beginning/ending) for opted-in profiles.
+ * Returns null when the profile isn't opted in or either balance is missing.
+ */
+export function reconcileAgainstStatementBalances(
+  confidenceSummary: string | null,
+  rawNet: number
+): ImportSessionFileSummary["reconciliation"] | null {
+  if (!confidenceSummary) {
+    return null;
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(confidenceSummary) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object" || !STATEMENT_BALANCE_RECON_PROFILES.has(String(parsed["profile"]))) {
+    return null;
+  }
+  const sb = parsed["statementBalances"] as { beginning?: unknown; ending?: unknown } | undefined;
+  const beginning = typeof sb?.beginning === "number" && Number.isFinite(sb.beginning) ? sb.beginning : null;
+  const ending = typeof sb?.ending === "number" && Number.isFinite(sb.ending) ? sb.ending : null;
+  if (beginning === null || ending === null) {
+    return null;
+  }
+  const openingBalance = roundMoney(beginning);
+  const netActivity = roundMoney(rawNet);
+  const expectedClosingBalance = roundMoney(openingBalance + netActivity);
+  const closingBalance = roundMoney(ending);
+  const variance = roundMoney(closingBalance - expectedClosingBalance);
+  const status = Math.abs(variance) <= 0.01 ? "ok" : "mismatch";
+  return {
+    available: true,
+    status,
+    openingBalance,
+    closingBalance,
+    expectedClosingBalance,
+    netActivity,
+    variance,
+    note:
+      status === "ok"
+        ? "Statement starting/ending balance check passed."
+        : "Parsed rows do not net the statement's starting balance to its ending balance; a table or lines may have been skipped."
+  };
+}
+
+async function reconciliationForFile(
+  fileId: string,
+  confidenceSummary: string | null
+): Promise<ImportSessionFileSummary["reconciliation"]> {
   const rows = await qAll<{ row_index: number; extracted_payload_json: string }>(
     `SELECT row_index, extracted_payload_json
        FROM transaction_raw
@@ -105,6 +164,10 @@ async function reconciliationForFile(fileId: string): Promise<ImportSessionFileS
   );
 
   if (rows.length === 0) {
+    const fromStatement = reconcileAgainstStatementBalances(confidenceSummary, 0);
+    if (fromStatement) {
+      return fromStatement;
+    }
     return {
       available: false,
       status: "insufficient_data",
@@ -148,6 +211,10 @@ async function reconciliationForFile(fileId: string): Promise<ImportSessionFileS
   }
 
   if (firstBalance === null || lastBalance === null || firstAmount === null) {
+    const fromStatement = reconcileAgainstStatementBalances(confidenceSummary, rawNet);
+    if (fromStatement) {
+      return fromStatement;
+    }
     return {
       available: false,
       status: "insufficient_data",
@@ -333,7 +400,7 @@ export async function getImportSessionSummary(
       0,
       rawRowCount - canonicalRowCount - nearDuplicatesFlagged
     );
-    const reconciliation = await reconciliationForFile(f.id);
+    const reconciliation = await reconciliationForFile(f.id, f.confidence_summary);
 
     totalRaw += rawRowCount;
     totalCanon += canonicalRowCount;

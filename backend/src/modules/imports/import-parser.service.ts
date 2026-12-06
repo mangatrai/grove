@@ -23,7 +23,10 @@ import { parseMarcusOnlineSavingsPdf } from "./profiles/marcus-online-savings-pd
 import { parseOfxBuffer } from "./profiles/ofx-parser.js";
 import { parseDiscoverCardCsv } from "./profiles/discover-card-csv.js";
 import { parseWealthfrontInvestmentCsv } from "./profiles/wealthfront-investment-csv.js";
-import { parseWealthfrontInvestmentPdf } from "./profiles/wealthfront-investment-pdf.js";
+import {
+  parseWealthfrontInvestmentPdf,
+  type WealthfrontPdfDiagnostics
+} from "./profiles/wealthfront-investment-pdf.js";
 import type { NormalizedRawPayload } from "./profiles/types.js";
 import { parseAmount } from "./profiles/tabular-helpers.js";
 import type { ParserProfileId } from "./profiles/profile-ids.js";
@@ -63,6 +66,7 @@ export interface ParseOutcome {
 
 type ParserDiagnostics = {
   boaCsv?: BoaCsvDiagnostics;
+  wealthfrontPdf?: WealthfrontPdfDiagnostics;
 };
 
 type ParseFailureCode =
@@ -204,7 +208,17 @@ async function extractByProfileWithDiagnostics(
   }
   if (profileId === "wealthfront_investment_pdf") {
     const parsed = await parseWealthfrontInvestmentPdf(buffer);
-    return { rows: parsed.rows, statementBalances: parsed.statementBalances };
+    const d = parsed.diagnostics;
+    if (d.unrecognizedHeaders.length > 0 || d.reconciliation.status === "mismatch") {
+      log.warn("[Import parse] Wealthfront PDF did not fully reconcile", {
+        fileName,
+        rows: parsed.rows.length,
+        unrecognizedHeaders: d.unrecognizedHeaders,
+        rowsInUnrecognizedSections: d.rowsInUnrecognizedSections,
+        reconciliation: d.reconciliation
+      });
+    }
+    return { rows: parsed.rows, diagnostics: { wealthfrontPdf: d }, statementBalances: parsed.statementBalances };
   }
   if (profileId === "citi_credit_card_pdf") {
     const parsed = await parseCitiCreditCardPdf(buffer);

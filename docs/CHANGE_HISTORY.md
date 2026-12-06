@@ -14,6 +14,29 @@
 
 **GitHub issues:** For work also tracked on GitHub, add a **`GitHub:`** line on the entry with links to the issue(s). Repo: **`https://github.com/mangatrai/grove`**. When a fix ships, **close or update** the issue (and adjust this entry if the scope changed).
 
+## FIX — #306: Wealthfront PDF parser dropped all deposits (Initiator column) (2026-12-06)
+
+**What changed:** `wealthfront-investment-pdf.ts` now detects table headers by their columns, not by an exact
+line sequence. A header is `Date` … `Amount`, classified by the columns in between: Status → deposits/withdrawals,
+Interest Period → interest, Description → Miscellaneous Credits, Method only → program-bank transfers (still
+skipped). Row cells map onto those columns, so the new **Initiator** column is its own field. Descriptions read
+`ACH Direct Deposit - <Initiator>` (left off when the statement prints `--`), and method/status/initiator are kept
+in `source_row`. The Miscellaneous Credits table, which sits after the daily balance table, is now parsed too.
+Running page headers and `Page N of M` lines are ignored inside tables.
+
+Fail-closed additions: the parser returns `diagnostics` (stored as `parserDiagnostics.wealthfrontPdf`) with every
+header seen, any unrecognized headers plus the count of rows dropped under them, and a Starting balance + rows =
+Ending balance reconciliation. A mismatch or unknown header logs `log.warn`. The import session summary uses
+the statement's start/end balance for `wealthfront_investment_pdf`, which has no running-balance column, so the
+Import workspace shows a real ok/mismatch instead of "insufficient data".
+
+**Why:** Late-2026 statements added `Initiator` to the Deposits/Credits table (`Date/Method/Status/Initiator/Amount`).
+The old exact-sequence match didn't recognize it, so the parser stayed in its "none" state and skipped every deposit.
+Withdrawals and interest still parsed, which made the import look partly right. Reconciliation couldn't catch it
+because it only worked off a running balance.
+
+GitHub: https://github.com/mangatrai/grove/issues/306
+
 ## CR — #302 (iteration 2): Rippling commission earnings — verified, regression test only (2026-11-30)
 
 **What changed:** No parser change. A new test in `rippling-payslip-pdf.test.ts` covers the earnings layout

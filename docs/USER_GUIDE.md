@@ -300,7 +300,7 @@ Exact matches are inserted as `duplicate` status and surfaced in **Needs Review*
 - **Bank of America CSV/PDF** — checking and credit card.
 - **Citi CSV/PDF** — credit card.
 - **Marcus PDF** — savings accounts.
-- **Wealthfront PDF** — investment accounts.
+- **Wealthfront PDF** — Cash Account statements: deposits, withdrawals, interest and miscellaneous credits (internal program-bank sweeps are skipped). The import summary checks that the parsed rows take the statement's starting balance to its ending balance and flags a mismatch.
 - **IBM, Deloitte, Rippling, ADP payslip PDFs** — if configured (see [Payslips](#payslips)).
 - **Custom CSV** — if parser profiles have been set up by the operator.
 
